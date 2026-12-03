@@ -273,7 +273,9 @@ impl Session {
             };
         };
 
-        self.sock.shutdown(std::net::Shutdown::Both)?;
+        // The worker shuts its end down at the same moment. Whoever comes
+        // second gets ECONNRESET on illumos; nothing depends on the result.
+        let _ = self.sock.shutdown(std::net::Shutdown::Both);
 
         Ok(SessionChild {
             task: self.task,

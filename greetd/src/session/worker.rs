@@ -311,7 +311,11 @@ fn worker(sock: &UnixDatagram) -> Result<(), Error> {
 
     // Signal the inner PID to the parent process.
     SessionChildToParent::FinalChildPid(child.as_raw() as u64).send(sock)?;
-    sock.shutdown(std::net::Shutdown::Both)?;
+    // The parent shuts its end down as soon as it has the PID. Whoever comes
+    // second gets ECONNRESET on illumos; nothing depends on the result, and
+    // failing here would end the worker and leave the session it just
+    // started without a parent.
+    let _ = sock.shutdown(std::net::Shutdown::Both);
 
     // Set our parent death signal. setsid above resets the signal, hence our
     // late assignment, which is why we do this here.
