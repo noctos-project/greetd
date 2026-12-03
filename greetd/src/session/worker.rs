@@ -99,15 +99,15 @@ impl SessionChildToParent {
     }
 }
 
-/// The entry point for the session worker process. The session worker is
-/// responsible for the entirety of the session setup and execution. It is
-/// started by [`crate::session::interface::Session::start`].
 /// The terminal type of the system console.
 #[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
 const DEFAULT_TERM: &str = "linux";
 #[cfg(any(target_os = "illumos", target_os = "solaris"))]
 const DEFAULT_TERM: &str = "sun-color";
 
+/// The entry point for the session worker process. The session worker is
+/// responsible for the entirety of the session setup and execution. It is
+/// started by [`crate::session::interface::Session::start`].
 fn worker(sock: &UnixDatagram) -> Result<(), Error> {
     let mut data = [0; 10240];
     let (service, class, user, authenticate, tty, source_profile, listener_path) =
@@ -135,6 +135,16 @@ fn worker(sock: &UnixDatagram) -> Result<(), Error> {
 
     let conv = Box::pin(SessionConv::new(sock));
     let mut pam = PamSession::start(service, user, conv)?;
+
+    // Solaris PAM needs to know the terminal: pam_unix_session refuses to
+    // open a session without PAM_TTY. When greetd works on its own standard
+    // input there is no VT to name, so name that terminal.
+    #[cfg(any(target_os = "illumos", target_os = "solaris"))]
+    if let TerminalMode::Stdin = tty {
+        if let Ok(name) = terminal::Terminal::stdin().ttyname() {
+            pam.set_item(PamItemType::TTY, &name)?;
+        }
+    }
 
     if authenticate {
         pam.authenticate(PamFlag::NONE)?;
