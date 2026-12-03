@@ -40,14 +40,21 @@ impl Drop for Terminal {
 }
 
 fn ttyname_r(fd: RawFd) -> Result<String, Error> {
-    let mut arr: [u8; 32] = [0; 32];
+    // illumos and Solaris refuse a buffer shorter than TTYNAME_MAX (128)
+    // with ERANGE, whatever the length of the name.
+    const LEN: usize = 256;
+    let mut arr: [u8; LEN] = [0; LEN];
     let buf = (&raw mut arr[0]).cast::<libc::c_char>();
-    let res = unsafe { libc::ttyname_r(fd as libc::c_int, buf, 31) };
+    let res = unsafe { libc::ttyname_r(fd as libc::c_int, buf, LEN - 1) };
     if res != 0 {
-        return Err("ttyname_r failed".into());
+        return Err(format!(
+            "ttyname_r failed: {}",
+            std::io::Error::from_raw_os_error(res)
+        )
+        .into());
     }
     let cs = (&raw const arr[0]).cast::<libc::c_char>();
-    let len = unsafe { libc::strnlen(cs, 31) };
+    let len = unsafe { libc::strnlen(cs, LEN - 1) };
     let s = CStr::from_bytes_with_nul(&arr[..=len])
         .map_err(|e| Error::Other(format!("ttyname_r result conversion failed: {e}")))?;
     Ok(s.to_str()

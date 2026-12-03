@@ -141,9 +141,10 @@ fn worker(sock: &UnixDatagram) -> Result<(), Error> {
     // input there is no VT to name, so name that terminal.
     #[cfg(any(target_os = "illumos", target_os = "solaris"))]
     if let TerminalMode::Stdin = tty {
-        if let Ok(name) = terminal::Terminal::stdin().ttyname() {
-            pam.set_item(PamItemType::TTY, &name)?;
-        }
+        let name = terminal::Terminal::stdin()
+            .ttyname()
+            .map_err(|e| format!("unable to name the terminal on standard input for PAM: {e}"))?;
+        pam.set_item(PamItemType::TTY, &name)?;
     }
 
     if authenticate {
