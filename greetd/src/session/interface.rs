@@ -92,6 +92,12 @@ pub struct Session {
     last_msg: Option<SessionChildToParent>,
 }
 
+/// The running program, to execute it again as the session worker.
+#[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
+const SELF_EXE: &str = "/proc/self/exe";
+#[cfg(any(target_os = "illumos", target_os = "solaris"))]
+const SELF_EXE: &str = "/proc/self/path/a.out";
+
 impl Session {
     /// Create a session started as an external process.
     pub fn new_external() -> Result<Session, Error> {
@@ -113,7 +119,7 @@ impl Session {
             ForkResult::Parent { child, .. } => child,
             ForkResult::Child => {
                 execv(
-                    &CString::new("/proc/self/exe").unwrap(),
+                    &CString::new(SELF_EXE).unwrap(),
                     &[
                         &CString::new("greetd").unwrap(),
                         &CString::new("--session-worker").unwrap(),

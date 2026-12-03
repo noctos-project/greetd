@@ -99,6 +99,7 @@ pub struct PamXAuthData {
 }
 
 /// The Linux-PAM return values
+#[cfg(not(solaris_pam))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PamReturnCode {
     /// Successful function return
@@ -203,6 +204,48 @@ pub enum PamReturnCode {
     INCOMPLETE = 31,
 }
 
+/// Solaris PAM's values (illumos-gate `usr/src/lib/libpam/pam_appl.h`).
+#[cfg(solaris_pam)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PamReturnCode {
+    SUCCESS = 0,
+    OPEN_ERR = 1,
+    SYMBOL_ERR = 2,
+    SERVICE_ERR = 3,
+    SYSTEM_ERR = 4,
+    BUF_ERR = 5,
+    PERM_DENIED = 7,
+    AUTH_ERR = 9,
+    CRED_INSUFFICIENT = 11,
+    AUTHINFO_UNAVAIL = 12,
+    USER_UNKNOWN = 13,
+    MAXTRIES = 8,
+    NEW_AUTHTOK_REQD = 10,
+    ACCT_EXPIRED = 17,
+    SESSION_ERR = 19,
+    CRED_UNAVAIL = 14,
+    CRED_EXPIRED = 15,
+    CRED_ERR = 16,
+    NO_MODULE_DATA = 24,
+    CONV_ERR = 6,
+    AUTHTOK_ERR = 20,
+    AUTHTOK_RECOVERY_ERR = 21,
+    AUTHTOK_LOCK_BUSY = 22,
+    AUTHTOK_DISABLE_AGING = 23,
+    TRY_AGAIN = 27,
+    IGNORE = 25,
+    AUTHTOK_EXPIRED = 18,
+    ABORT = 26,
+    /// Linux-PAM only: never returned by Solaris PAM.
+    MODULE_UNKNOWN = 1000,
+    /// Linux-PAM only: never returned by Solaris PAM.
+    BAD_ITEM = 1001,
+    /// Linux-PAM only: never returned by Solaris PAM.
+    CONV_AGAIN = 1002,
+    /// Linux-PAM only: never returned by Solaris PAM.
+    INCOMPLETE = 1003,
+}
+
 impl Display for PamReturnCode {
     fn fmt(&self, f: &mut Formatter) -> Result<(), Error> {
         f.write_str(&format!("{:?} ({})", self, *self as i32))
@@ -211,41 +254,44 @@ impl Display for PamReturnCode {
 
 impl From<i32> for PamReturnCode {
     fn from(status: i32) -> PamReturnCode {
-        match status {
-            0 => PamReturnCode::SUCCESS,
-            1 => PamReturnCode::OPEN_ERR,
-            2 => PamReturnCode::SYMBOL_ERR,
-            3 => PamReturnCode::SERVICE_ERR,
-            4 => PamReturnCode::SYSTEM_ERR,
-            5 => PamReturnCode::BUF_ERR,
-            6 => PamReturnCode::PERM_DENIED,
-            7 => PamReturnCode::AUTH_ERR,
-            8 => PamReturnCode::CRED_INSUFFICIENT,
-            9 => PamReturnCode::AUTHINFO_UNAVAIL,
-            10 => PamReturnCode::USER_UNKNOWN,
-            11 => PamReturnCode::MAXTRIES,
-            12 => PamReturnCode::NEW_AUTHTOK_REQD,
-            13 => PamReturnCode::ACCT_EXPIRED,
-            14 => PamReturnCode::SESSION_ERR,
-            15 => PamReturnCode::CRED_UNAVAIL,
-            16 => PamReturnCode::CRED_EXPIRED,
-            17 => PamReturnCode::CRED_ERR,
-            18 => PamReturnCode::NO_MODULE_DATA,
-            19 => PamReturnCode::CONV_ERR,
-            20 => PamReturnCode::AUTHTOK_ERR,
-            21 => PamReturnCode::AUTHTOK_RECOVERY_ERR,
-            22 => PamReturnCode::AUTHTOK_LOCK_BUSY,
-            23 => PamReturnCode::AUTHTOK_DISABLE_AGING,
-            24 => PamReturnCode::TRY_AGAIN,
-            25 => PamReturnCode::IGNORE,
-            26 => PamReturnCode::ABORT,
-            27 => PamReturnCode::AUTHTOK_EXPIRED,
-            28 => PamReturnCode::MODULE_UNKNOWN,
-            29 => PamReturnCode::BAD_ITEM,
-            30 => PamReturnCode::CONV_AGAIN,
-            31 => PamReturnCode::INCOMPLETE,
-            _ => PamReturnCode::SYSTEM_ERR,
-        }
+        const ALL: [PamReturnCode; 32] = [
+            PamReturnCode::SUCCESS,
+            PamReturnCode::OPEN_ERR,
+            PamReturnCode::SYMBOL_ERR,
+            PamReturnCode::SERVICE_ERR,
+            PamReturnCode::SYSTEM_ERR,
+            PamReturnCode::BUF_ERR,
+            PamReturnCode::PERM_DENIED,
+            PamReturnCode::AUTH_ERR,
+            PamReturnCode::CRED_INSUFFICIENT,
+            PamReturnCode::AUTHINFO_UNAVAIL,
+            PamReturnCode::USER_UNKNOWN,
+            PamReturnCode::MAXTRIES,
+            PamReturnCode::NEW_AUTHTOK_REQD,
+            PamReturnCode::ACCT_EXPIRED,
+            PamReturnCode::SESSION_ERR,
+            PamReturnCode::CRED_UNAVAIL,
+            PamReturnCode::CRED_EXPIRED,
+            PamReturnCode::CRED_ERR,
+            PamReturnCode::NO_MODULE_DATA,
+            PamReturnCode::CONV_ERR,
+            PamReturnCode::AUTHTOK_ERR,
+            PamReturnCode::AUTHTOK_RECOVERY_ERR,
+            PamReturnCode::AUTHTOK_LOCK_BUSY,
+            PamReturnCode::AUTHTOK_DISABLE_AGING,
+            PamReturnCode::TRY_AGAIN,
+            PamReturnCode::IGNORE,
+            PamReturnCode::AUTHTOK_EXPIRED,
+            PamReturnCode::ABORT,
+            PamReturnCode::MODULE_UNKNOWN,
+            PamReturnCode::BAD_ITEM,
+            PamReturnCode::CONV_AGAIN,
+            PamReturnCode::INCOMPLETE,
+        ];
+        ALL.iter()
+            .copied()
+            .find(|c| *c as i32 == status)
+            .unwrap_or(PamReturnCode::SYSTEM_ERR)
     }
 }
 
@@ -282,6 +328,31 @@ pub enum PamFlag {
     CHANGE_EXPIRED_AUTHTOK = 0x0020,
 
     NONE = 0x0000,
+}
+
+impl PamFlag {
+    /// The value the PAM library of this platform expects for the flag.
+    #[cfg(not(solaris_pam))]
+    pub fn native(self) -> c_int {
+        self as c_int
+    }
+
+    /// The value the PAM library of this platform expects for the flag.
+    /// Solaris PAM reuses small numbers between the credential, the
+    /// authentication and the password flags.
+    #[cfg(solaris_pam)]
+    pub fn native(self) -> c_int {
+        match self {
+            PamFlag::NONE => 0,
+            PamFlag::SILENT => 0x8000_0000_u32 as c_int,
+            PamFlag::DISALLOW_NULL_AUTHTOK => 0x1,
+            PamFlag::ESTABLISH_CRED => 0x1,
+            PamFlag::DELETE_CRED => 0x2,
+            PamFlag::REINITIALIZE_CRED => 0x4,
+            PamFlag::REFRESH_CRED => 0x8,
+            PamFlag::CHANGE_EXPIRED_AUTHTOK => 0x4,
+        }
+    }
 }
 
 impl Display for PamFlag {

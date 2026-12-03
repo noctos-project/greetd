@@ -26,6 +26,29 @@ unsafe fn to_cstr(mut s: String) -> *mut c_char {
     a
 }
 
+/// The `i`th message of a conversation. Linux-PAM passes an array of
+/// pointers to messages; Solaris PAM passes a pointer to an array of
+/// messages.
+///
+/// # Safety
+///
+/// `msg` must be the message argument of a conversation call with more
+/// than `i` messages.
+#[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
+unsafe fn nth_message(msg: *mut *mut PamMessage, i: isize) -> *mut PamMessage {
+    *(msg.offset(i))
+}
+
+/// See above.
+///
+/// # Safety
+///
+/// As above.
+#[cfg(any(target_os = "illumos", target_os = "solaris"))]
+unsafe fn nth_message(msg: *mut *mut PamMessage, i: isize) -> *mut PamMessage {
+    (*msg).offset(i)
+}
+
 pub extern "C" fn converse(
     num_msg: c_int,
     msg: *mut *mut PamMessage,
@@ -45,7 +68,7 @@ pub extern "C" fn converse(
     let mut result: PamReturnCode = PamReturnCode::SUCCESS;
     for i in 0..num_msg as isize {
         // get indexed values
-        let m: &mut PamMessage = unsafe { &mut **(msg.offset(i)) };
+        let m: &mut PamMessage = unsafe { &mut *nth_message(msg, i) };
         let r: &mut PamResponse = unsafe { &mut *(resp.offset(i)) };
         let msg = unsafe { CStr::from_ptr(m.msg) };
         let msg = match msg.to_str() {

@@ -10,3 +10,8 @@ codegen-units = 1
 
 [workspace]
 members = ["inish", "greetd_ipc", "greetd", "agreety", "fakegreet"]
+
+# pam-sys carries only Linux-PAM's numbers; this copy adds Solaris PAM's
+# (illumos). See noctos-vendor/pam-sys/build.rs.
+[patch.crates-io]
+pam-sys = { path = "noctos-vendor/pam-sys" }

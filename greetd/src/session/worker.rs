@@ -102,6 +102,12 @@ impl SessionChildToParent {
 /// The entry point for the session worker process. The session worker is
 /// responsible for the entirety of the session setup and execution. It is
 /// started by [`crate::session::interface::Session::start`].
+/// The terminal type of the system console.
+#[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
+const DEFAULT_TERM: &str = "linux";
+#[cfg(any(target_os = "illumos", target_os = "solaris"))]
+const DEFAULT_TERM: &str = "sun-color";
+
 fn worker(sock: &UnixDatagram) -> Result<(), Error> {
     let mut data = [0; 10240];
     let (service, class, user, authenticate, tty, source_profile, listener_path) =
@@ -221,7 +227,7 @@ fn worker(sock: &UnixDatagram) -> Result<(), Error> {
         format!("SHELL={}", user.shell.to_string_lossy()),
         format!(
             "TERM={}",
-            env::var("TERM").unwrap_or_else(|_| "linux".to_string())
+            env::var("TERM").unwrap_or_else(|_| DEFAULT_TERM.to_string())
         ),
     ];
     for e in env.iter().chain(prepared_env.iter()) {

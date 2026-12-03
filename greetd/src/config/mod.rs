@@ -5,7 +5,10 @@ use getopts::Options;
 
 use super::error::Error;
 
+#[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
 const RUNFILE: &str = "/run/greetd.run";
+#[cfg(any(target_os = "illumos", target_os = "solaris"))]
+const RUNFILE: &str = "/var/run/greetd.run";
 const GENERAL_SERVICE: &str = "greetd";
 const GREETER_SERVICE: &str = "greetd-greeter";
 

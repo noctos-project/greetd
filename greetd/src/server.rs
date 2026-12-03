@@ -169,10 +169,40 @@ fn get_tty(config: &Config) -> Result<TerminalMode, Error> {
     Ok(term)
 }
 
+/// Whether `/etc/pam.conf` text has an entry for the service: a line whose
+/// first field is its name (comment lines aside).
+#[cfg_attr(
+    not(any(target_os = "illumos", target_os = "solaris", test)),
+    allow(dead_code)
+)]
+fn pam_conf_has_service(conf: &str, service: &str) -> bool {
+    conf.lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .filter_map(|line| line.split_whitespace().next())
+        .any(|first| first == service)
+}
+
+#[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
 fn pam_service_exists(service: &str) -> bool {
     Path::new(&format!("/etc/pam.d/{}", service)).exists()
         || Path::new(&format!("/usr/lib/pam.d/{}", service)).exists()
 }
+
+/// Solaris PAM is configured in `/etc/pam.conf`, one line per service and
+/// stack, with per-service files in `/etc/pam.d` as an alternative.
+#[cfg(any(target_os = "illumos", target_os = "solaris"))]
+fn pam_service_exists(service: &str) -> bool {
+    Path::new(&format!("/etc/pam.d/{}", service)).exists()
+        || std::fs::read_to_string("/etc/pam.conf")
+            .map(|conf| pam_conf_has_service(&conf, service))
+            .unwrap_or(false)
+}
+
+/// Where the socket for the greeter is made.
+#[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
+const RUN_DIR: &str = "/run";
+#[cfg(any(target_os = "illumos", target_os = "solaris"))]
+const RUN_DIR: &str = "/var/run";
 
 // Listener is a convenience wrapper for creating the UnixListener we need, and
 // for providing cleanup on Drop.
@@ -180,7 +210,7 @@ struct Listener(UnixListener);
 
 impl Listener {
     fn create(uid: Uid, gid: Gid) -> Result<(String, Listener), Error> {
-        let path = format!("/run/greetd-{}.sock", getpid().as_raw());
+        let path = format!("{}/greetd-{}.sock", RUN_DIR, getpid().as_raw());
         let _ = std::fs::remove_file(&path);
         let listener =
             UnixListener::bind(&path).map_err(|e| format!("unable to open listener: {e}"))?;
@@ -297,4 +327,20 @@ pub async fn main(config: Config) -> Result<(), Error> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pam_conf_has_service;
+
+    #[test]
+    fn pam_conf_services() {
+        let conf = "# greetd is mentioned here only\nlogin\tauth required\tpam_unix_auth.so.1\n\
+                    greetd  session required pam_unix_session.so.1\n\
+                    other   session required pam_unix_session.so.1\n";
+        assert!(pam_conf_has_service(conf, "greetd"));
+        assert!(pam_conf_has_service(conf, "login"));
+        assert!(!pam_conf_has_service(conf, "greetd-greeter"));
+        assert!(!pam_conf_has_service(conf, "#"));
+    }
 }

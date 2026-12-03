@@ -72,32 +72,32 @@ pub fn end(handle: &mut PamHandle, status: PamReturnCode) -> PamReturnCode {
 
 #[inline]
 pub fn authenticate(handle: &mut PamHandle, flags: PamFlag) -> PamReturnCode {
-    From::from(unsafe { pam_authenticate(handle, flags as c_int) })
+    From::from(unsafe { pam_authenticate(handle, flags.native()) })
 }
 
 #[inline]
 pub fn setcred(handle: &mut PamHandle, flags: PamFlag) -> PamReturnCode {
-    From::from(unsafe { pam_setcred(handle, flags as c_int) })
+    From::from(unsafe { pam_setcred(handle, flags.native()) })
 }
 
 #[inline]
 pub fn acct_mgmt(handle: &mut PamHandle, flags: PamFlag) -> PamReturnCode {
-    From::from(unsafe { pam_acct_mgmt(handle, flags as c_int) })
+    From::from(unsafe { pam_acct_mgmt(handle, flags.native()) })
 }
 
 #[inline]
 pub fn open_session(handle: &mut PamHandle, flags: PamFlag) -> PamReturnCode {
-    From::from(unsafe { pam_open_session(handle, flags as c_int) })
+    From::from(unsafe { pam_open_session(handle, flags.native()) })
 }
 
 #[inline]
 pub fn close_session(handle: &mut PamHandle, flags: PamFlag) -> PamReturnCode {
-    From::from(unsafe { pam_close_session(handle, flags as c_int) })
+    From::from(unsafe { pam_close_session(handle, flags.native()) })
 }
 
 #[inline]
 pub fn chauthtok(handle: &mut PamHandle, flags: PamFlag) -> PamReturnCode {
-    From::from(unsafe { pam_chauthtok(handle, flags as c_int) })
+    From::from(unsafe { pam_chauthtok(handle, flags.native()) })
 }
 /* ------------------------ pam_appl.h -------------------------- */
 
