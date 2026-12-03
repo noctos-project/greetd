@@ -5,6 +5,7 @@ pub const PRCTL_SET_PDEATHSIG: i32 = 1;
 
 #[allow(non_camel_case_types)]
 pub enum PrctlOption {
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     SET_PDEATHSIG(i32),
 }
 

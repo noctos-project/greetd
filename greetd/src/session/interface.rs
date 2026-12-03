@@ -93,10 +93,28 @@ pub struct Session {
 }
 
 /// The running program, to execute it again as the session worker.
+///
+/// On Linux, /proc/self/exe is a reference to the original file, which remains valid
+/// in spite of unlink or rename similar to an already open fd.
 #[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
-const SELF_EXE: &str = "/proc/self/exe";
+fn self_exe() -> Result<CString, Error> {
+    Ok(CString::new("/proc/self/exe").unwrap())
+}
+
+/// The running program, to execute it again as the session worker.
+///
+/// On illumos a process must not execute itself through its own /proc
+/// entries: exec() blocks /proc operations on the process for its duration
+/// and then waits for itself in the path lookup. So the path is resolved
+/// first (it is read from /proc/self/path/a.out) and then executed.
 #[cfg(any(target_os = "illumos", target_os = "solaris"))]
-const SELF_EXE: &str = "/proc/self/path/a.out";
+fn self_exe() -> Result<CString, Error> {
+    use std::os::unix::ffi::OsStrExt;
+    let path =
+        std::env::current_exe().map_err(|e| format!("unable to find own executable: {e}"))?;
+    CString::new(path.as_os_str().as_bytes())
+        .map_err(|e| format!("unusable path of own executable: {e}").into())
+}
 
 impl Session {
     /// Create a session started as an external process.
@@ -110,16 +128,15 @@ impl Session {
         cur_flags.remove(FdFlag::FD_CLOEXEC);
         fcntl(raw_child, FcntlArg::F_SETFD(cur_flags))?;
 
-        // On Linux, /proc/self/exe is a reference to the original file, which remains valid
-        // in spite of unlink or rename similar to an already open fd. It is, however, not very
-        // portable. On FreeBSD, we would likely need to open our own process file early and rely
-        // on fexecve, using the KERN_PROC_PATHNAME sysctl to get the path.
+        // See self_exe(). On FreeBSD, we would likely need to open our own process file early
+        // and rely on fexecve, using the KERN_PROC_PATHNAME sysctl to get the path.
+        let exe = self_exe()?;
         #[allow(unreachable_code)]
         let child = match unsafe { fork() }.map_err(|e| format!("unable to fork: {e}"))? {
             ForkResult::Parent { child, .. } => child,
             ForkResult::Child => {
                 execv(
-                    &CString::new(SELF_EXE).unwrap(),
+                    &exe,
                     &[
                         &CString::new("greetd").unwrap(),
                         &CString::new("--session-worker").unwrap(),

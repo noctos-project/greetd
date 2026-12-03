@@ -1,7 +1,9 @@
 use std::ffi::CStr;
 
 use libc::c_char;
-use pam_sys::{getenvlist, raw, PamHandle};
+#[cfg(target_os = "linux")]
+use pam_sys::raw;
+use pam_sys::{getenvlist, PamHandle};
 
 pub struct PamEnvList {
     ptr: *const *const c_char,
