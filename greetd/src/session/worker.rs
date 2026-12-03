@@ -193,6 +193,18 @@ fn worker(sock: &UnixDatagram) -> Result<(), Error> {
     // Make this process a session leader.
     setsid().map_err(|e| format!("unable to become session leader: {e}"))?;
 
+    // On the system console of illumos, greetd stands in for login(1): see
+    // the sunos module.
+    #[cfg(any(target_os = "illumos", target_os = "solaris"))]
+    let on_console = matches!(tty, TerminalMode::Stdin) && super::sunos::stdin_is_console();
+    #[cfg(any(target_os = "illumos", target_os = "solaris"))]
+    if on_console {
+        if let SessionClass::Greeter = class {
+            super::sunos::console_reset();
+        }
+        super::sunos::devices_to(user.uid.as_raw(), user.gid.as_raw());
+    }
+
     match tty {
         TerminalMode::Stdin => (),
         TerminalMode::Terminal { path, vt, switch } => {
@@ -241,6 +253,12 @@ fn worker(sock: &UnixDatagram) -> Result<(), Error> {
             env::var("TERM").unwrap_or_else(|_| DEFAULT_TERM.to_string())
         ),
     ];
+    // login(1) gives a PATH on illumos; nothing else there does.
+    #[cfg(any(target_os = "illumos", target_os = "solaris"))]
+    pam.putenv(&format!(
+        "PATH={}",
+        super::sunos::default_path(user.uid.as_raw())
+    ))?;
     for e in env.iter().chain(prepared_env.iter()) {
         pam.putenv(e)?;
     }
@@ -321,6 +339,13 @@ fn worker(sock: &UnixDatagram) -> Result<(), Error> {
     // late assignment, which is why we do this here.
     prctl(PrctlOption::SET_PDEATHSIG(libc::SIGTERM))?;
 
+    #[cfg(any(target_os = "illumos", target_os = "solaris"))]
+    let recorded = on_console && matches!(class, SessionClass::User);
+    #[cfg(any(target_os = "illumos", target_os = "solaris"))]
+    if recorded {
+        super::sunos::login_record(&pam_username, child.as_raw());
+    }
+
     // Wait for process to terminate, handling EINTR as necessary.
     loop {
         match waitpid(child, None) {
@@ -331,6 +356,14 @@ fn worker(sock: &UnixDatagram) -> Result<(), Error> {
             }
             Ok(_) => break,
         }
+    }
+
+    #[cfg(any(target_os = "illumos", target_os = "solaris"))]
+    if on_console {
+        if recorded {
+            super::sunos::logout_record(&pam_username, child.as_raw());
+        }
+        super::sunos::devices_to_root();
     }
 
     // Close the session. This step requires root privileges to run, as it
